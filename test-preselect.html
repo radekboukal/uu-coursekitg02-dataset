@@ -1,0 +1,141 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Potapěč – řazení T07</title>
+<form>
+  <p>What are the steps to make a variable available in a child shell?</p>
+  <div><div id="choices"></div><div id="ordered"></div></div>
+  <button>Check answer</button>
+</form>
+<pre id="results"></pre>
+<script src="potapec-coursekitg02.user.js"></script>
+<script>
+const promptNode = document.querySelector("p");
+const source = document.querySelector("#choices");
+const destination = document.querySelector("#ordered");
+const output = document.querySelector("#results");
+const answers = ["Define the variable.", "Export the variable.", "Open a child shell."];
+let submits = 0;
+document.querySelector("form").onsubmit = e => { e.preventDefault(); submits++; };
+const check = (name, ok) => output.textContent += (ok ? "PASS " : "FAIL ") + name + "\n";
+async function simulate(name, initial, expected, vertical = false, mismatch = false) {
+  const chosen = [...initial];
+  potapecG02.loadQuestions(JSON.stringify([{type:"T07",task:{en:promptNode.textContent},
+    answerList:answers.map(en => ({en}))}]), "T07");
+  function render() {
+    source.replaceChildren();
+    destination.replaceChildren();
+    for (const i of [0,2,1]) {
+      const tile = document.createElement("div");
+      tile.textContent = mismatch && i === 1 ? "Unknown" : answers[i];
+      if (chosen.includes(i)) tile.style.visibility = "hidden";
+      tile.onclick = () => setTimeout(() => { chosen.push(i); render(); }, 60);
+      source.append(tile);
+    }
+    for (let i = 0; i < (vertical ? answers.length : chosen.length); i++) {
+      const slot = document.createElement("div");
+      if (vertical) slot.innerHTML = "<span>" + (i+1) + ".</span>";
+      const value = document.createElement("div");
+      value.textContent = answers[chosen[i]] || "";
+      slot.append(value);
+      destination.append(slot);
+    }
+  }
+  render();
+  getSelection().removeAllRanges();
+  promptNode.dispatchEvent(new MouseEvent("mousedown", {bubbles:true}));
+  const range = document.createRange();
+  range.selectNodeContents(promptNode.firstChild);
+  getSelection().addRange(range);
+  promptNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));
+  await new Promise(resolve => setTimeout(resolve, 850));
+  check(name, JSON.stringify(chosen) === JSON.stringify(expected));
+}
+(async () => {
+  await simulate("child shell", [], [0,1,2]);
+  await simulate("vertical", [], [0,1,2], true);
+  await simulate("resume", [0], [0,1,2]);
+  await simulate("manual order preserved", [1], [1]);
+  await simulate("mismatch", [], [], false, true);
+  await simulate("already sorted", [0,1,2], [0,1,2]);
+  promptNode.innerHTML = "In <code>/etc/shadow</code>, what do the last change and expiration date represent?";
+  const task = '<Uu5RichTextBricks.Block style="<uu5json/>{}" uu5String="<uu5string/>' +
+    promptNode.innerHTML.replaceAll("code>", "Uu5RichText.Code>") + '"/>';
+  const choices = ["days since 1st January 1970", "seconds since system boot",
+    "calendar dates in YYYY-MM-DD format", "number of logins"];
+  potapecG02.loadQuestions(JSON.stringify([{type:"T02",task:{en:task},answerList:choices}]), "T02");
+  destination.replaceChildren();
+  source.innerHTML = [2,3,0,1].map(i => '<label><input type="radio" name="choice" value="'+i+'">'+choices[i]+'</label>').join("");
+  const range = document.createRange();
+  range.selectNodeContents(promptNode);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  check("inline code before comma", potapecG02.findMatches(String(getSelection())).reason === "exact");
+  [...document.querySelectorAll("button")].find(b => b.textContent === "Předvybrat").click();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  check("shadow radio", source.querySelector(":checked")?.value === "0");
+  promptNode.innerHTML = "What does the command <code>ps aux</code> do?";
+  const psAnswers = ["Lists all running processes.", "Shows only user<Uu5Bricks.Code>-owned</Uu5Bricks.Code>\u00a0\u200bprocesses.",
+    "Starts an interactive process viewer.", "Sorts processes by CPU usage."];
+  const psQuestion = {type:"T02",task:{en:"What does the command <Uu5RichText.Code>ps aux</Uu5RichText.Code> do?"},
+    answerList:psAnswers.map(text => ({en:'<Uu5RichTextBricks.Block uu5String="<uu5string/>' + text + '"/>'}))};
+  potapecG02.loadQuestions(JSON.stringify([psQuestion]), "ps aux");
+  source.innerHTML = [2,0,3,1].map(i => '<label><input type="radio" name="choice" value="'+i+'">'+
+    (i === 1 ? "Shows only user<code>-owned</code>&nbsp;&#8203;processes." : psAnswers[i]) + '</label>').join("");
+  promptNode.dispatchEvent(new MouseEvent("mousedown", {bubbles:true}));
+  range.selectNodeContents(promptNode);
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  promptNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));
+  await new Promise(resolve => setTimeout(resolve, 450));
+  check("ps aux with inline Uu5Bricks.Code", source.querySelector(":checked")?.value === "0");
+  const btop = {type:"T03", name:"btop characteristics", task:"Which characteristics apply to btop?",
+    answerList:["Displays CPU and memory usage.", "Shows disk and network activity.",
+      "Requires a large terminal window.", "Is command-line only with no visuals."], correctAnswerIndexList:[0,1,2]};
+  const tcp = {type:"T03", name:"TCP characteristics", task:"Which characteristics apply to TCP?",
+    answerList:["connection-oriented","more reliable","connectionless","used for the web and e-mail"], correctAnswerIndexList:[0,1,3]};
+  async function choose(text, variants, expected) {
+    promptNode.textContent = text;
+    potapecG02.loadQuestions(JSON.stringify(variants), "variants");
+    source.innerHTML = [0,2,1,3].map(i => '<label><input type="checkbox" value="'+i+'">'+btop.answerList[i]+'</label>').join("");
+    promptNode.dispatchEvent(new MouseEvent("mousedown", {bubbles:true}));
+    range.selectNodeContents(promptNode.firstChild);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    promptNode.dispatchEvent(new MouseEvent("mouseup", {bubbles:true}));
+    await new Promise(resolve => setTimeout(resolve, 850));
+    check(text + " expected " + expected, [...source.querySelectorAll(":checked")].map(el=>el.value).join("") === expected);
+  }
+  await choose("Which characteristics apply to btop ?", [tcp,btop], "021");
+  await choose("Which characteristics apply to", [tcp,btop], "021");
+  await choose("Which characteristics apply to", [tcp,btop,{...btop,correctAnswerIndexList:[3]}], "");
+  await choose("Which characteristics apply to", [tcp,{...btop,answerList:[...btop.answerList.slice(0,3),"Other"]}], "");
+  const key = (key, extra = {}) => window.dispatchEvent(new KeyboardEvent("keydown",
+    {key, ctrlKey:true, cancelable:true, ...extra}));
+  const bar = document.querySelector('[role="status"]').parentElement;
+  const help = document.querySelector("#potapecG02BarToggle").parentElement.parentElement;
+  const fill = document.querySelector("#potapecG02FillToggle");
+  key("F7");
+  key("F7", {repeat:true});
+  key("F7", {shiftKey:true});
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:";"}));
+  check("hidden UI", !bar.getClientRects().length && !help.getClientRects().length);
+  const before = bar.lastElementChild.innerHTML;
+  await choose("Which characteristics apply to", [tcp,btop], "021");
+  check("no hidden answer rendering", before === bar.lastElementChild.innerHTML);
+  const pending = choose(btop.task, [btop], "");
+  key("F8");
+  await pending;
+  check("disabled while hidden", !fill.checked);
+  key("F7");
+  check("restored UI", bar.getClientRects().length && help.getClientRects().length);
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:";"}));
+  key("F8");
+  key("F7");
+  key("F7");
+  check("bar stays off", fill.checked && !bar.getClientRects().length && help.getClientRects().length);
+  await choose(btop.task, [btop], "021");
+  document.dispatchEvent(new KeyboardEvent("keydown", {key:";"}));
+  check("no submit", !submits);
+  output.textContent += "DONE";
+})();
+</script>

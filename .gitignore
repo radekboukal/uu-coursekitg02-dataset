@@ -1,0 +1,11 @@
+# Local course exports, application copies and credentials stay outside Git.
+/*
+!/.gitignore
+!/README.md
+!/export-coursekitg02-dataset.mjs
+!/export-coursekitg02-dataset.test.mjs
+!/plus4u-login.mjs
+!/plus4u-login-ca.test.mjs
+!/potapec-coursekitg02.user.js
+!/test-preselect.html
+!/coursekitg02 christmass gift.zip
