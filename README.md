@@ -1,5 +1,7 @@
 # Export otázek pro Potapěče g02
 
+**[Stáhnout coursekitg02-export.zip pro Windows a macOS](https://github.com/radekboukal/uu-coursekitg02-dataset/raw/refs/heads/main/coursekitg02-export.zip)**
+
 Exportér stáhne otázky z kurzu ve StudyEngine nebo CourseKitu do souboru JSON. Ten pak načteš v [Potapěči pro Tampermonkey na GitHub Gistu](https://gist.github.com/radekboukal/5a33d257bc0a5f06bf69d2f386077bac).
 
 ## Rychlý start ze ZIPu
@@ -8,7 +10,7 @@ Exportér stáhne otázky z kurzu ve StudyEngine nebo CourseKitu do souboru JSON
 2. Rozbal **celý ZIP** do zapisovatelné složky. Složku `tools` ponech vedle spouštěčů.
 3. Dvojklikem spusť **Export-Windows.cmd** ve Windows nebo **Export-macOS.command** na Macu.
 4. Vlož URL kurzu ze StudyEngine nebo CourseKitu bez uvozovek a stiskni Enter. Prázdný řádek průvodce ukončí. Pokud se otevře prohlížeč, přihlas se do Plus4U.
-5. Ve složce **exporty** vedle spouštěčů najdeš JSON. Každý export má v názvu čas, takže předchozí soubory zůstanou zachované. V Potapěči klikni na **?** a vyber uložený soubor.
+5. Ve složce **exporty** vedle spouštěčů najdeš JSON pojmenovaný podle kurzu. V Potapěči klikni na **?** a vyber uložený soubor.
 
 Pokud na macOS po rozbalení chybí oprávnění ke spuštění, otevři Terminál, napiš `bash` a mezeru, přetáhni do okna soubor `Export-macOS.command` a stiskni Enter.
 
@@ -33,7 +35,9 @@ Exportér využije uloženou relaci Plus4U nebo otevře prohlížeč pro přihl�
 
 Pokud účet smí vypsat celou větev, exportér stáhne všechny její otázky. Při chybě `notAuthorizedToListWithoutOidList` získá ID otázek z dostupných lekcí a načte jejich aktuální znění po dávkách. Tento režim poznáš podle `source.scope = "lessons"`. Nezahrnuje otázky mimo dostupné lekce. Pokud některá požadovaná otázka chybí, soubor se neuloží.
 
-Při přímém zadání URL bez `--out` se soubor pojmenuje podle AWID kurzu a ID větve. Existující soubory se nepřepisují. JSON obsahuje zdroj a seznam otázek včetně odpovědí. Obrázky se načítají online.
+Průvodce i příkaz bez `--out` použijí název kurzu ze StudyEngine, například `IoT Essentials.json`. Diakritika zůstane zachovaná, nepovolené znaky se nahradí podtržítkem a příliš dlouhé názvy se zkrátí. Při opakovaném exportu vznikne `IoT Essentials (2).json` a tak dál. U přímých odkazů na CourseKit nebo pokud název chybí, se použije AWID a ID větve. Vlastní název můžeš zadat přes `--out`. Existující soubory se nepřepisují.
+
+JSON obsahuje zdroj a seznam otázek včetně odpovědí. Obrázky se načítají online.
 
 ## Instalace a aktualizace Potapěče
 

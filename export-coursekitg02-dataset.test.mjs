@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
-import { exportDataset } from "./export-coursekitg02-dataset.mjs";
+import { datasetFileStem, exportDataset } from "./export-coursekitg02-dataset.mjs";
 
 const origin = "https://uuapp.plus4u.net";
 const baseUri = origin + "/uu-coursekit-maing02/" + "a".repeat(32);
@@ -117,6 +117,16 @@ test("userscript reads nested rich text, math, code and numbered blanks", async 
   assert.match(api.formatAnswer(question, "en"), /O\(n\).*x &gt; 0 &amp;&amp; x &lt; 2/);
 });
 
+test("course filenames preserve Unicode and avoid invalid Windows and macOS paths", () => {
+  const stem = name => datasetFileStem({ studyEngine: { name }, awid: "abc", bid });
+  assert.equal(stem("  Český kurz: A/B ... "), "Český kurz_ A_B");
+  assert.equal(stem('a<>:"/\\|?*\x01b'), "a_b");
+  assert.equal(stem("NUL"), "_NUL");
+  assert.equal(stem("com1.txt"), "_com1.txt");
+  assert.equal(stem(".."), `coursekitg02-abc-${bid}`);
+  assert.equal(stem("🚀".repeat(90)), "🚀".repeat(55));
+});
+
 test("CLI resolves login beside the exporter and wizard saves separate exports", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "coursekit test "));
   t.after(() => rm(cwd, { recursive: true, force: true }));
@@ -128,6 +138,11 @@ test("CLI resolves login beside the exporter and wizard saves separate exports",
   await writeFile(join(cwd, "mock.mjs"), `
     globalThis.fetch = async (url, { headers }) => {
       if (headers.Authorization !== "Bearer " + process.env.EXPECTED) throw Error("wrong token");
+      if (url.pathname.endsWith("/studyMaterial/loadBasicDataByOid")) {
+        return Response.json({ data: {
+          type: "uuCourseKit", baseUri: "${baseUri}", materialBid: "${bid}", name: "Český kurz: A/B"
+        } });
+      }
       return Response.json({
         itemList: [{ oid: "a".repeat(24), type: "T01" }],
         pageInfo: { pageIndex: 0, pageSize: 100, total: 1 }
@@ -150,9 +165,13 @@ test("CLI resolves login beside the exporter and wizard saves separate exports",
   run(["--plus4u-login", uri, "--out", "first.json"]);
   run([uri, "--plus4u-login", "./custom.mjs", "--out", "custom.json"], "custom");
   run([uri, "--plus4u-login", "./missing.mjs", "--out", "token.json"], "env", "env");
-  for (let i = 0; i < 2; i++) run(["--wizard"], "default", "", uri + "\n");
+  run([dashboard]);
+  run([dashboard, "--out", "manual.json"]);
+  const named = await readFile(join(cwd, "Český kurz_ A_B.json"), "utf8");
+  assert.equal(await readFile(join(cwd, "manual.json"), "utf8"), named);
+  for (let i = 0; i < 2; i++) run(["--wizard"], "default", "", dashboard + "\n");
   const files = await readdir(join(cwd, "exporty"));
-  assert.equal(files.length, 2);
+  assert.deepEqual(files.map(f => f.normalize()).sort(), ["Český kurz_ A_B (2).json", "Český kurz_ A_B.json"]);
   const dataset = JSON.parse(await readFile(join(cwd, "exporty", files[0]), "utf8"));
   assert.equal(dataset.source.bid, bid);
 });

@@ -20,7 +20,7 @@ URI může být:
   - adresa uu-coursekit-maing02. Může obsahovat bid, u stránky /branch se použije id. Jinak se exportuje hlavní větev.
   - adresa uu-studyengine-maing01 s parametrem oid (course/dashboard?oid=… nebo course/studyLesson?lessonOid=…&oid=…).
     CourseKit a větev se zjistí ze studijního materiálu (studyMaterial/loadBasicDataByOid).
-Výchozí soubor: coursekitg02-<awid>-<bid>.json v aktuální složce.
+Výchozí soubor: <název kurzu ze StudyEngine>.json nebo coursekitg02-<awid>-<bid>.json.
 
 Přihlášení Plus4U:
   --plus4u-login  Volitelná cesta k přihlašovacímu modulu. Výchozí je plus4u-login.mjs vedle exportéru.
@@ -78,7 +78,7 @@ async function resolveStudyMaterial(studyEngine, authorization, fetchImpl) {
   } catch {
     throw new Error("Studijní materiál odkazuje na nepodporovanou adresu CourseKitu.");
   }
-  return { ...course, bid: data.materialBid };
+  return { ...course, bid: data.materialBid, name: typeof data.name === "string" ? data.name.trim() : "" };
 }
 
 function commandClient(baseUri, authorization, fetchImpl) {
@@ -203,6 +203,7 @@ export async function exportDataset(uri, { authorization, fetchImpl = fetch }) {
   const source = { baseUri: course.baseUri, awid: course.awid, bid, ...metadata };
   if (parsed.studyEngine) {
     source.studyEngine = {
+      ...(course.name && { name: course.name }),
       baseUri: parsed.studyEngine.baseUri,
       studyMaterialOid: parsed.studyEngine.studyMaterialOid,
       lessonOid: parsed.studyEngine.lessonOid,
@@ -254,6 +255,41 @@ async function promptForCourse() {
   }
 }
 
+export function datasetFileStem({ studyEngine, awid, bid }) {
+  const name = (studyEngine?.name ?? "").normalize("NFC").trim()
+    .replace(/[<>:"/\\|?*\x00-\x1f]+/g, "_");
+  // Leave room for the extension and duplicate counter, without splitting UTF-8 characters.
+  let stem = "";
+  let bytes = 0;
+  for (const char of name) {
+    bytes += Buffer.byteLength(char);
+    if (bytes > 220) break;
+    stem += char;
+  }
+  stem = stem.replace(/[. ]+$/, "");
+  if (!stem) return `coursekitg02-${awid}-${bid}`;
+  if (/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(stem)) return "_" + stem;
+  return stem;
+}
+
+async function saveDataset(dataset, { out, wizard }) {
+  const directory = wizard && out === undefined ? "exporty" : ".";
+  if (directory === "exporty") await mkdir(directory, { recursive: true });
+  const stem = datasetFileStem(dataset.source);
+  const json = JSON.stringify(dataset, null, 2) + "\n";
+  for (let i = 1; ; i++) {
+    const suffix = i === 1 ? "" : ` (${i})`;
+    const output = resolve(directory, out ?? `${stem}${suffix}.json`);
+    try {
+      await writeFile(output, json, { flag: "wx" });
+      return output;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (out !== undefined) throw new Error("Soubor už existuje. Zvol jiný --out.");
+    }
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   // parseArgs requires a value for string options. Keep a following URL positional.
@@ -283,20 +319,7 @@ async function main() {
   if (values.wizard) console.log("Spouštím export. Pokud se otevře prohlížeč, přihlas se do Plus4U.");
   const authorization = await getAuthorization(values["devkit-root"], values["plus4u-login"]?.trim());
   const dataset = await exportDataset(uri, { authorization });
-  const { awid, bid } = dataset.source;
-  let output = values.out;
-  if (values.wizard && output === undefined) {
-    await mkdir("exporty", { recursive: true });
-    const timestamp = new Date().toISOString().replaceAll(":", "-");
-    output = `exporty/coursekitg02-${awid}-${bid}-${timestamp}.json`;
-  }
-  output = resolve(output ?? `coursekitg02-${awid}-${bid}.json`);
-  try {
-    await writeFile(output, JSON.stringify(dataset, null, 2) + "\n", { flag: "wx" });
-  } catch (error) {
-    if (error.code === "EEXIST") throw new Error("Soubor už existuje. Zvol jiný --out.");
-    throw error;
-  }
+  const output = await saveDataset(dataset, values);
   if (dataset.source.scope === "lessons") console.log(`Rozsah exportu omezen na otázky z lekcí (${dataset.source.lessonCount}).`);
   console.log(`Počet otázek: ${dataset.itemList.length}\nUloženo do: ${output}`);
 }
