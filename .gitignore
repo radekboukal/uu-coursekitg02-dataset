@@ -8,4 +8,9 @@
 !/plus4u-login-ca.test.mjs
 !/potapec-coursekitg02.user.js
 !/test-preselect.html
-!/coursekitg02 christmass gift.zip
+!/coursekitg02-export.zip
+!/packaging/
+/packaging/*
+!/packaging/build.ps1
+!/packaging/Export-Windows.cmd
+!/packaging/Export-macOS.command

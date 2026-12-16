@@ -2,44 +2,38 @@
 
 Exportér stáhne otázky z kurzu ve StudyEngine nebo CourseKitu do souboru JSON. Ten pak načteš v [Potapěči pro Tampermonkey na GitHub Gistu](https://gist.github.com/radekboukal/5a33d257bc0a5f06bf69d2f386077bac).
 
-## Co potřebuješ
+## Rychlý start ze ZIPu
 
-Pokud máš klon repozitáře, příkazy spouštěj přímo z jeho kořenové složky. Pro běžný export stačí přibalený modul Plus4U a Node.js se standardní knihovnou. Nemusíš instalovat balíčky přes npm. Pouze alternativní přihlášení přes `--devkit-root` vyžaduje samostatný projekt s `uu_appg01_devkit-common`.
+1. Nainstaluj [Node.js](https://nodejs.org/) ve verzi 22.18 nebo aktuální LTS. Další balíčky nepotřebuješ.
+2. Rozbal **celý ZIP** do zapisovatelné složky. Složku `tools` ponech vedle spouštěčů.
+3. Dvojklikem spusť **Export-Windows.cmd** ve Windows nebo **Export-macOS.command** na Macu.
+4. Vlož URL kurzu ze StudyEngine nebo CourseKitu bez uvozovek a stiskni Enter. Prázdný řádek průvodce ukončí. Pokud se otevře prohlížeč, přihlas se do Plus4U.
+5. Ve složce **exporty** vedle spouštěčů najdeš JSON. Každý export má v názvu čas, takže předchozí soubory zůstanou zachované. V Potapěči klikni na **?** a vyber uložený soubor.
 
-Rozbal celý ZIP do jedné složky. Soubory `export-coursekitg02-dataset.mjs` a `plus4u-login.mjs` ponech vedle sebe. Potřebuješ Node.js 22.18 nebo novější. Verzi ověříš příkazem `node --version`.
+Pokud na macOS po rozbalení chybí oprávnění ke spuštění, otevři Terminál, napiš `bash` a mezeru, přetáhni do okna soubor `Export-macOS.command` a stiskni Enter.
 
-V příkazu pro svůj systém nahraď ukázkovou adresu odkazem na kurz. **Ponech kolem celé adresy rovné apostrofy** (`'…'`). Pokud už ve složce existuje `kurz.json`, zvol jiný název výstupu.
+## Příkazový řádek (volitelné)
 
-## Windows (PowerShell)
+V PowerShellu nebo Terminálu přejdi do složky `tools` z rozbaleného ZIPu nebo do kořene repozitáře. Nahraď adresu odkazem na kurz a ponech rovné apostrofy kolem celé adresy.
 
-V Průzkumníku otevři rozbalenou složku, do adresního řádku napiš `powershell` a stiskni Enter. Spusť celý příkaz na jednom řádku.
-
-```powershell
-node .\export-coursekitg02-dataset.mjs 'https://uuapp.plus4u.net/uu-studyengine-maing01/517ae27fd83b3c3341b529c3d615fc1b/course/dashboard?oid=6aabf6eae97c7f83ca6b71c1' --plus4u-login .\plus4u-login.mjs --out .\kurz.json
+```sh
+node export-coursekitg02-dataset.mjs 'https://uuapp.plus4u.net/uu-studyengine-maing01/517ae27fd83b3c3341b529c3d615fc1b/course/dashboard?oid=6aabf6eae97c7f83ca6b71c1' --out kurz.json
 ```
 
-## macOS (Terminál, zsh)
-
-Otevři Terminál, napiš `cd` a mezeru, přetáhni rozbalenou složku z Finderu do okna Terminálu a stiskni Enter. Pak spusť celý příkaz na jednom řádku.
-
-```zsh
-node ./export-coursekitg02-dataset.mjs 'https://uuapp.plus4u.net/uu-studyengine-maing01/517ae27fd83b3c3341b529c3d615fc1b/course/dashboard?oid=6aabf6eae97c7f83ca6b71c1' --plus4u-login ./plus4u-login.mjs --out ./kurz.json
-```
-
-Pokud se objeví `zsh: no matches found` s adresou kurzu, zkontroluj apostrofy kolem adresy. Bez nich zsh vyhodnotí `?` jako zástupný znak pro hledání souborů a `&` může příkaz rozdělit.
+Bez parametru `--plus4u-login`, s prázdnou hodnotou nebo se samotným přepínačem se použije `plus4u-login.mjs` vedle exportéru. Vlastní modul zadej přes `--plus4u-login cesta/k/modulu.mjs`. Alternativou je `--devkit-root` s cestou k projektu s `uu_appg01_devkit-common`. Proměnná prostředí `UU_COURSEKIT_TOKEN` má přednost před přihlášením. Průvodce spustíš příkazem `node export-coursekitg02-dataset.mjs --wizard`.
 
 ## Přihlášení a výsledek exportu
 
 Přihlašovací modul od verze 1.0.3 kombinuje výchozí certifikační autority Node.js se systémovými a případnými dodatečnými autoritami. Na Macu začni bez ručního exportu certifikátů a bez úprav `~/.zshrc`. Pokud se chyba `unable to get local issuer certificate` opakuje, zkontroluj verzi modulu příkazem `node plus4u-login.mjs --version` a požádej správce sítě o prověření certifikačního řetězce serveru nebo proxy.
 
-Exportér využije uloženou relaci Plus4U nebo otevře prohlížeč pro přihlášení. Účet musí mít přístup k úplným otázkám dané větve. Po úspěšném exportu najdeš `kurz.json` v rozbalené složce. Další způsoby přihlášení uvádí `node export-coursekitg02-dataset.mjs --help`.
+Exportér využije uloženou relaci Plus4U nebo otevře prohlížeč pro přihlášení. Účet musí mít přístup k úplným otázkám dané větve. Příklad s `--out kurz.json` uloží výsledek do aktuální složky. Další způsoby přihlášení uvádí `node export-coursekitg02-dataset.mjs --help`.
 
 - **StudyEngine g01** přijímá odkazy na dashboard i lekci s parametrem `oid`. Exportér zjistí CourseKit a větev ze studijního materiálu. Odkaz na lekci neomezuje export na jedinou lekci.
 - **CourseKit g02** přijímá přímo adresu kurzu s `bid` nebo adresu větve jako `https://uuapp.plus4u.net/uu-coursekit-maing02/361bbe11e058e3b607825c721282f5b6/branch?id=6a91590b937fa7223f1e2521`. Bez určení větve se použije hlavní větev.
 
 Pokud účet smí vypsat celou větev, exportér stáhne všechny její otázky. Při chybě `notAuthorizedToListWithoutOidList` získá ID otázek z dostupných lekcí a načte jejich aktuální znění po dávkách. Tento režim poznáš podle `source.scope = "lessons"`. Nezahrnuje otázky mimo dostupné lekce. Pokud některá požadovaná otázka chybí, soubor se neuloží.
 
-Bez `--out` se soubor pojmenuje podle AWID kurzu a ID větve. Existující soubory se nepřepisují. JSON obsahuje zdroj a seznam otázek včetně odpovědí. Obrázky se načítají online.
+Při přímém zadání URL bez `--out` se soubor pojmenuje podle AWID kurzu a ID větve. Existující soubory se nepřepisují. JSON obsahuje zdroj a seznam otázek včetně odpovědí. Obrázky se načítají online.
 
 ## Instalace a aktualizace Potapěče
 
@@ -64,3 +58,5 @@ U T06 označ zadání před prvním spojením. Skript přiřadí položky podle 
 ## Testy pro vývojáře
 
 Testovací soubory jsou jen ve zdrojovém projektu. Lokální testy bez přihlášení spustíš příkazem `node --test --test-isolation=none export-coursekitg02-dataset.test.mjs plus4u-login-ca.test.mjs`. Předvýběr otestuješ otevřením `test-preselect.html` v prohlížeči.
+
+Distribuční ZIP znovu vytvoříš z kořene projektu příkazem `pwsh -File packaging/build.ps1`. Balí se pouze soubory vyjmenované ve skriptu.

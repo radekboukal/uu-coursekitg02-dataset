@@ -1,5 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { exportDataset } from "./export-coursekitg02-dataset.mjs";
@@ -112,4 +115,44 @@ test("userscript reads nested rich text, math, code and numbered blanks", async 
   assert.equal(api.findMatches("Fill here").matches.length, 1);
   assert.equal(api.findMatches("Fill $1 here").matches.length, 1);
   assert.match(api.formatAnswer(question, "en"), /O\(n\).*x &gt; 0 &amp;&amp; x &lt; 2/);
+});
+
+test("CLI resolves login beside the exporter and wizard saves separate exports", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "coursekit test "));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(join(cwd, "tools"));
+  const script = join(cwd, "tools", "export.mjs");
+  await copyFile(new URL("./export-coursekitg02-dataset.mjs", import.meta.url), script);
+  await writeFile(join(cwd, "tools", "plus4u-login.mjs"), 'export function getToken() { return "default"; }');
+  await writeFile(join(cwd, "custom.mjs"), 'export function getToken() { return "custom"; }');
+  await writeFile(join(cwd, "mock.mjs"), `
+    globalThis.fetch = async (url, { headers }) => {
+      if (headers.Authorization !== "Bearer " + process.env.EXPECTED) throw Error("wrong token");
+      return Response.json({
+        itemList: [{ oid: "a".repeat(24), type: "T01" }],
+        pageInfo: { pageIndex: 0, pageSize: 100, total: 1 }
+      });
+    };
+  `);
+  const uri = baseUri + "?view=detail&bid=" + bid;
+  function run(args, expected = "default", token = "", input = "") {
+    const result = spawnSync(process.execPath, ["--import", "./mock.mjs", script, ...args], {
+      cwd, input, encoding: "utf8", timeout: 10000,
+      env: { ...process.env, UU_COURSEKIT_TOKEN: token, EXPECTED: expected },
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Počet otázek: 1/);
+  }
+  run([uri]);
+  run([uri, "--plus4u-login", "", "--out", "empty.json"]);
+  run([uri, "--plus4u-login", "--out", "bare.json"]);
+  run(["--plus4u-login", uri, "--out", "first.json"]);
+  run([uri, "--plus4u-login", "./custom.mjs", "--out", "custom.json"], "custom");
+  run([uri, "--plus4u-login", "./missing.mjs", "--out", "token.json"], "env", "env");
+  for (let i = 0; i < 2; i++) run(["--wizard"], "default", "", uri + "\n");
+  const files = await readdir(join(cwd, "exporty"));
+  assert.equal(files.length, 2);
+  const dataset = JSON.parse(await readFile(join(cwd, "exporty", files[0]), "utf8"));
+  assert.equal(dataset.source.bid, bid);
 });

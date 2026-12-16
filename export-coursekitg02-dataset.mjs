@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
+import { createInterface } from "node:readline/promises";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,7 +13,8 @@ const OBJECT_ID = /^[0-9a-f]{24}$/i;
 const PAGE_SIZE = 100;
 const QUESTION_FIELDS = ["name", "type", "task", "answerList", "correctAnswer", "correctAnswerIndexList"];
 
-const HELP = `Použití (Node.js 22.18+): node export-coursekitg02-dataset.mjs <URI> [--out <soubor.json>] [--plus4u-login <soubor.mjs> | --devkit-root <adresář>]
+const HELP = `Použití (Node.js 22.18+): node export-coursekitg02-dataset.mjs <URI> [--out <soubor.json>] [--plus4u-login [soubor.mjs] | --devkit-root <adresář>]
+Průvodce: node export-coursekitg02-dataset.mjs --wizard (uloží JSON do složky exporty)
 
 URI může být:
   - adresa uu-coursekit-maing02. Může obsahovat bid, u stránky /branch se použije id. Jinak se exportuje hlavní větev.
@@ -21,7 +23,7 @@ URI může být:
 Výchozí soubor: coursekitg02-<awid>-<bid>.json v aktuální složce.
 
 Přihlášení Plus4U:
-  --plus4u-login  Cesta k důvěryhodnému modulu plus4u-login.mjs. Použije uložené přihlášení nebo otevře prohlížeč.
+  --plus4u-login  Volitelná cesta k přihlašovacímu modulu. Výchozí je plus4u-login.mjs vedle exportéru.
   --devkit-root  Projekt s nainstalovaným uu_appg01_devkit-common. Otevře přihlášení v prohlížeči.
   UU_COURSEKIT_TOKEN  Již získaný Plus4U token. Má přednost před přihlášením v prohlížeči.`;
 
@@ -213,13 +215,13 @@ async function getAuthorization(devkitRoot, loginPath) {
   if (devkitRoot && loginPath) throw new Error("Zvol jen jeden způsob přihlášení.");
   const token = process.env.UU_COURSEKIT_TOKEN?.trim();
   if (token) return /^Bearer\s/i.test(token) ? token : "Bearer " + token;
-  if (loginPath) {
-    const { getToken } = await import(pathToFileURL(resolve(loginPath)).href);
+  if (!devkitRoot) {
+    const login = loginPath ? pathToFileURL(resolve(loginPath)) : new URL("./plus4u-login.mjs", import.meta.url);
+    const { getToken } = await import(login.href);
     const idToken = await getToken();
     if (typeof idToken !== "string" || !idToken.trim()) throw new Error("Plus4U nevrátilo token.");
     return "Bearer " + idToken.trim();
   }
-  if (!devkitRoot) throw new Error("Použij --plus4u-login, --devkit-root nebo nastav UU_COURSEKIT_TOKEN.");
   const require = createRequire(resolve(devkitRoot, "package.json"));
   let oidcModule;
   try {
@@ -233,11 +235,38 @@ async function getAuthorization(devkitRoot, loginPath) {
   return "Bearer " + idToken;
 }
 
+async function promptForCourse() {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    console.log("Export otázek pro Potapěče • CourseKit / StudyEngine");
+    while (true) {
+      const uri = (await rl.question("Vlož URL kurzu a stiskni Enter (prázdný řádek ukončí průvodce): ")).trim();
+      if (!uri) return;
+      try {
+        parseSourceUri(uri);
+        return uri;
+      } catch (error) {
+        console.error(error.message);
+      }
+    }
+  } finally {
+    rl.close();
+  }
+}
+
 async function main() {
+  const args = process.argv.slice(2);
+  // parseArgs requires a value for string options. Keep a following URL positional.
+  const index = args.indexOf("--plus4u-login");
+  if (index >= 0 && (args[index + 1] === undefined || /^(?:-|https?:\/\/)/i.test(args[index + 1]))) {
+    args[index] = "--plus4u-login=";
+  }
   const { values, positionals } = parseArgs({
+    args,
     allowPositionals: true,
     options: {
       out: { type: "string" },
+      wizard: { type: "boolean" },
       "devkit-root": { type: "string" },
       "plus4u-login": { type: "string" },
       help: { type: "boolean", short: "h" },
@@ -247,13 +276,21 @@ async function main() {
     console.log(HELP);
     return;
   }
-  if (positionals.length !== 1) throw new Error("Zadej jedno URI kurzu. Nápověda je dostupná přes --help.");
-  const [uri] = positionals;
+  if (positionals.length !== (values.wizard ? 0 : 1)) throw new Error("Zadej jedno URI kurzu nebo --wizard. Nápověda je dostupná přes --help.");
+  const uri = values.wizard ? await promptForCourse() : positionals[0];
+  if (values.wizard && !uri) return;
   parseSourceUri(uri);
-  const authorization = await getAuthorization(values["devkit-root"], values["plus4u-login"]);
+  if (values.wizard) console.log("Spouštím export. Pokud se otevře prohlížeč, přihlas se do Plus4U.");
+  const authorization = await getAuthorization(values["devkit-root"], values["plus4u-login"]?.trim());
   const dataset = await exportDataset(uri, { authorization });
   const { awid, bid } = dataset.source;
-  const output = resolve(values.out ?? `coursekitg02-${awid}-${bid}.json`);
+  let output = values.out;
+  if (values.wizard && output === undefined) {
+    await mkdir("exporty", { recursive: true });
+    const timestamp = new Date().toISOString().replaceAll(":", "-");
+    output = `exporty/coursekitg02-${awid}-${bid}-${timestamp}.json`;
+  }
+  output = resolve(output ?? `coursekitg02-${awid}-${bid}.json`);
   try {
     await writeFile(output, JSON.stringify(dataset, null, 2) + "\n", { flag: "wx" });
   } catch (error) {
@@ -261,7 +298,7 @@ async function main() {
     throw error;
   }
   if (dataset.source.scope === "lessons") console.log(`Rozsah exportu omezen na otázky z lekcí (${dataset.source.lessonCount}).`);
-  console.log(`Uloženo ${dataset.itemList.length} otázek do ${output}`);
+  console.log(`Počet otázek: ${dataset.itemList.length}\nUloženo do: ${output}`);
 }
 
 if (import.meta.main) {
